@@ -113,16 +113,53 @@ const saveNoteTool: LlmTool = {
 const pinTool: LlmTool = {
   name: "pin_message",
   description:
-    'Pins or unpins a message in this channel. Use it when the owner asks you to pin something. The message ID comes from the conversation: the ID of the owner\'s own message, the ID of the message they are replying to, or an ID shown in the channel history. When the owner says "pin this" while replying to a message, pin the message they replied to.',
+    'Pins or unpins a message. Use it when the owner asks you to pin something. The message ID comes from the conversation: the ID of the owner\'s own message, the ID of the message they are replying to, an ID shown in the channel history, or an ID or message link the owner writes out. A Discord message link has the form https://discord.com/channels/<server>/<channel>/<message>: take the message ID from the last part and the channel ID from the part before it. When the owner says "pin this" while replying to a message, pin the message they replied to.',
   parameters: {
     type: "object",
     properties: {
       message_id: { type: "string", description: "ID of the message to pin or unpin." },
+      channel_id: {
+        type: ["string", "null"],
+        description:
+          "ID of the channel the message is in, when it comes from a message link to another channel. null for the current channel.",
+      },
       pin: { type: "boolean", description: "true to pin, false to unpin." },
     },
-    required: ["message_id", "pin"],
+    required: ["message_id", "channel_id", "pin"],
     additionalProperties: false,
   },
+};
+
+/** Offered only to the owner. */
+const pollTool: LlmTool = {
+  name: "create_poll",
+  description:
+    "Creates a native Discord poll in this channel. Use it when the owner asks for a poll. Write the question and the options in the owner's language. If the owner does not say how long it should run, use 24 hours; if they do not say whether several options can be picked, use false.",
+  parameters: {
+    type: "object",
+    properties: {
+      question: { type: "string", description: "The poll question (max. 300 characters)." },
+      options: {
+        type: "array",
+        items: { type: "string" },
+        description: "Between 2 and 10 answer options, each at most 55 characters.",
+      },
+      duration_hours: {
+        type: "integer",
+        description: "How long the poll stays open, in hours: from 1 to 768 (32 days).",
+      },
+      allow_multiple: { type: "boolean", description: "Whether voters may pick several options." },
+    },
+    required: ["question", "options", "duration_hours", "allow_multiple"],
+    additionalProperties: false,
+  },
+};
+
+export type PollRequest = {
+  question: string;
+  options: string[];
+  durationHours: number;
+  allowMultiple: boolean;
 };
 
 /**
@@ -138,7 +175,9 @@ export type AgentActions = {
   /** Present only when the person talking is the owner and a notes channel exists. */
   saveNote?: (text: string) => Promise<string>;
   /** Present only when the person talking is the owner. */
-  pinMessage?: (messageId: string, pin: boolean) => Promise<string>;
+  pinMessage?: (messageId: string, pin: boolean, channelId: string | null) => Promise<string>;
+  /** Present only when the person talking is the owner. */
+  createPoll?: (poll: PollRequest) => Promise<string>;
 };
 
 /** A single Unicode emoji, with optional modifiers (skin tone, ZWJ sequences). */
@@ -155,10 +194,22 @@ export function toolsFor(actions: AgentActions | undefined): LlmTool[] {
     ...actionTools.filter((tool) => tool.name !== "send_self_dm" || actions.sendSelfDm),
     ...(actions.saveNote ? [saveNoteTool] : []),
     ...(actions.pinMessage ? [pinTool] : []),
+    ...(actions.createPoll ? [pollTool] : []),
   ];
 }
 
-const pinInput = z.object({ message_id: z.string().regex(/^\d+$/), pin: z.boolean() });
+const snowflake = z.string().regex(/^\d+$/);
+const pinInput = z.object({
+  message_id: snowflake,
+  channel_id: snowflake.nullable(),
+  pin: z.boolean(),
+});
+const pollInput = z.object({
+  question: z.string().trim().min(1).max(300),
+  options: z.array(z.string().trim().min(1).max(55)).min(2).max(10),
+  duration_hours: z.number().int().min(1).max(768),
+  allow_multiple: z.boolean(),
+});
 const noteInput = z.object({ note: z.string().min(1) });
 const dmInput = z.object({ message: z.string().min(1).max(2000) });
 const editInput = z.object({
@@ -210,8 +261,17 @@ export async function runTool(ctx: ToolContext, name: string, input: unknown): P
       return ctx.actions.sendSelfDm(dmInput.parse(input).message);
     }
     if (name === "pin_message" && ctx.actions.pinMessage) {
-      const { message_id, pin } = pinInput.parse(input);
-      return ctx.actions.pinMessage(message_id, pin);
+      const { message_id, channel_id, pin } = pinInput.parse(input);
+      return ctx.actions.pinMessage(message_id, pin, channel_id);
+    }
+    if (name === "create_poll" && ctx.actions.createPoll) {
+      const poll = pollInput.parse(input);
+      return ctx.actions.createPoll({
+        question: poll.question,
+        options: poll.options,
+        durationHours: poll.duration_hours,
+        allowMultiple: poll.allow_multiple,
+      });
     }
     if (name === "save_note" && ctx.actions.saveNote) {
       return ctx.actions.saveNote(noteInput.parse(input).note);

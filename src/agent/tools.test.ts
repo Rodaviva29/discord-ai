@@ -33,6 +33,8 @@ test("the note-saving tool is offered only when the action exists", () => {
   expect(names({ saveNote: async () => "" })).toContain("save_note");
   expect(names({})).not.toContain("pin_message");
   expect(names({ pinMessage: async () => "" })).toContain("pin_message");
+  expect(names({})).not.toContain("create_poll");
+  expect(names({ createPoll: async () => "" })).toContain("create_poll");
   expect(names({})).toContain("send_self_dm");
   expect(names({ sendSelfDm: undefined })).not.toContain("send_self_dm");
 });

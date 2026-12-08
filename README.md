@@ -38,7 +38,7 @@ the name, the subject, the sources and the channels all come from configuration.
 | 💬 **Knows when it is addressed** | Mentions, replies to its messages, DMs, being called by name, and follow-ups right after it answered someone. |
 | 🙋 **Replies uninvited, carefully** | In channels you choose, a fast model decides whether a message is an unanswered question about your community. When in doubt it stays quiet. |
 | 🎯 **Stays on topic** | Math homework, trivia and poems get a one-line refusal, even when dressed up in your community's theme. |
-| ⚡ **Acts** | Passes notes to the owner by DM, DMs the person who asked, reacts with emojis, fixes or deletes its own answers when the question is edited or deleted, and pins messages when the owner asks. |
+| ⚡ **Acts** | Passes notes to the owner by DM, DMs the person who asked, reacts with emojis, fixes or deletes its own answers when the question is edited or deleted, and pins messages or creates polls when the owner asks. |
 | 📝 **Owner's notes** | Whatever the owner writes in a notes channel becomes a standing instruction, applied immediately. The owner can also just tell the bot to remember something: it saves the note there and corrects its earlier answer. |
 | 🎭 **Three voices** | Serious, funny or silly, switched with a slash command. |
 | 🔌 **Your choice of models** | Anthropic by default, or any OpenAI-compatible API (OpenAI, OpenRouter, Ollama, vLLM, ...) for chat and for embeddings. |
@@ -105,7 +105,8 @@ You need Docker and a Discord bot token. With the default providers you also nee
    [developer portal](https://discord.com/developers/applications), create an application,
    add a bot, enable the **Message Content Intent**, and invite it to your server with
    permission to view channels, send messages, add reactions and read message history
-   (plus *Pin Messages* if you want the owner to be able to ask it to pin).
+   (plus *Pin Messages* and *Create Polls* if you want the owner to be able to ask it for
+   those).
 
 2. **Configure.**
 

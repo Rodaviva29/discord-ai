@@ -59,9 +59,15 @@ export function actionsFor(
 
   return {
     pinMessage: isOwner
-      ? async (messageId, pin) => {
-          const target = await message.channel.messages.fetch(messageId).catch(() => null);
-          if (!target) return "There is no message with that ID in this channel.";
+      ? async (messageId, pin, channelId) => {
+          // A message link can point at another channel, but only within this guild.
+          const channel =
+            channelId && channelId !== message.channelId
+              ? await message.guild?.channels.fetch(channelId).catch(() => null)
+              : message.channel;
+          if (!channel?.isTextBased()) return "There is no such channel in this server.";
+          const target = await channel.messages.fetch(messageId).catch(() => null);
+          if (!target) return "There is no message with that ID in that channel.";
           if (target.pinned === pin) {
             return pin ? "That message is already pinned." : "That message is not pinned.";
           }
@@ -69,15 +75,41 @@ export function actionsFor(
             await (pin ? target.pin() : target.unpin());
           } catch (err) {
             if (missingPermissions(err)) {
-              return "Could not do it: the bot lacks the permission to pin messages in this channel.";
+              return "Could not do it: the bot lacks the permission to pin messages in that channel.";
             }
             if (pinLimitReached(err)) {
-              return "Could not pin: this channel has reached its limit of pinned messages.";
+              return "Could not pin: that channel has reached its limit of pinned messages.";
             }
             throw err;
           }
-          await log(pin ? "pin_message" : "unpin_message", { targetMessageId: messageId });
+          await log(pin ? "pin_message" : "unpin_message", {
+            targetMessageId: messageId,
+            targetChannelId: channel.id,
+          });
           return pin ? "Message pinned." : "Message unpinned.";
+        }
+      : undefined,
+
+    createPoll: isOwner
+      ? async (poll) => {
+          if (!message.channel.isSendable()) return "The bot cannot write in this channel.";
+          try {
+            await message.channel.send({
+              poll: {
+                question: { text: poll.question },
+                answers: poll.options.map((text) => ({ text })),
+                duration: poll.durationHours,
+                allowMultiselect: poll.allowMultiple,
+              },
+            });
+          } catch (err) {
+            if (missingPermissions(err)) {
+              return "Could not create the poll: the bot lacks the permission to create polls in this channel.";
+            }
+            throw err;
+          }
+          await log("create_poll", { question: poll.question, options: poll.options });
+          return "Poll created in the channel. Do not repeat its question or options in your reply.";
         }
       : undefined,
 
