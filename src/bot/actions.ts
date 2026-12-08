@@ -1,0 +1,102 @@
+import { type Client, DiscordAPIError, type Message, RESTJSONErrorCodes } from "discord.js";
+import type { AgentActions } from "../agent/tools.ts";
+import type { Db } from "../db/client.ts";
+import { actionLog } from "../db/schema.ts";
+import type { Strings } from "../i18n.ts";
+import { actionsToday } from "./limits.ts";
+
+const OWNER_NOTES_PER_DAY = 3;
+const SELF_DMS_PER_DAY = 5;
+const REACTED =
+  "Reaction added. If the message asked for nothing else, finish now without writing any text.";
+
+function dmsClosed(err: unknown): boolean {
+  return (
+    err instanceof DiscordAPIError && err.code === RESTJSONErrorCodes.CannotSendMessagesToThisUser
+  );
+}
+
+/**
+ * Actions the agent can trigger while answering `message`. The recipients are fixed here
+ * (the owner and the message author); the model only chooses the text. The strings
+ * returned go back to the model, so they are in English whatever the bot's locale.
+ */
+export function actionsFor(
+  client: Client,
+  db: Db,
+  ownerId: string,
+  message: Message,
+  authorName: string,
+  t: Strings,
+): AgentActions & { reacted(): boolean } {
+  const log = (action: string, details: Record<string, unknown>) =>
+    db.insert(actionLog).values({
+      action,
+      requestedBy: message.author.id,
+      channelId: message.channelId,
+      messageId: message.id,
+      details,
+    });
+
+  let reacted = false;
+
+  return {
+    reacted: () => reacted,
+
+    async sendOwnerNote(text) {
+      if ((await actionsToday(db, message.author.id, "owner_note")) >= OWNER_NOTES_PER_DAY) {
+        return `Limit reached: this person already sent ${OWNER_NOTES_PER_DAY} notes in the last 24 hours. The note was not delivered.`;
+      }
+      const owner = await client.users.fetch(ownerId);
+      const header = t.ownerNote(
+        authorName,
+        message.author.id,
+        message.inGuild() ? message.channelId : null,
+      );
+      const quoted = text.slice(0, 1600).replaceAll("\n", "\n> ");
+      await owner.send(`${header}\n> ${quoted}\n${message.url}`);
+      await log("owner_note", { text });
+      return "Note delivered to the owner.";
+    },
+
+    async sendSelfDm(text) {
+      if (!message.inGuild()) return "This conversation is already a private message; reply here.";
+      if ((await actionsToday(db, message.author.id, "self_dm")) >= SELF_DMS_PER_DAY) {
+        return `Limit reached: this person already received ${SELF_DMS_PER_DAY} DMs in the last 24 hours. The DM was not sent.`;
+      }
+      try {
+        await message.author.send(text);
+      } catch (err) {
+        if (dmsClosed(err)) {
+          return "Could not send: the person has private messages closed for this server.";
+        }
+        throw err;
+      }
+      await log("self_dm", { text });
+      return "DM sent.";
+    },
+
+    async react(emoji) {
+      // One reaction per message; repeated requests are ignored without an error.
+      if (!reacted) {
+        reacted = true;
+        try {
+          await message.react(emoji);
+        } catch {
+          return "Could not react with that emoji.";
+        }
+      }
+      return REACTED;
+    },
+
+    async editOwnMessage(messageId, text) {
+      const target = await message.channel.messages.fetch(messageId).catch(() => null);
+      if (!target || target.author.id !== client.user?.id) {
+        return "There is no message of yours with that ID in this channel.";
+      }
+      await target.edit(text);
+      await log("edit_own_message", { editedMessageId: messageId });
+      return "Message corrected.";
+    },
+  };
+}

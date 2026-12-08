@@ -1,0 +1,15 @@
+# Additions for local development; used on top of docker-compose.yml.
+# Variables come from .env; Postgres is reachable only from this machine.
+
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  bot:
+    environment:
+      NODE_ENV: development
+
+  worker:
+    environment:
+      NODE_ENV: development

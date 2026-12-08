@@ -1,0 +1,5 @@
+[
+  { "q": "how do I reset my password", "expect": ["/docs/account/password"] },
+  { "q": "how much does the pro plan cost", "expect": ["/pricing", "/docs/faq"] },
+  { "q": "what changed in the last release", "expect": ["/changelog"] }
+]

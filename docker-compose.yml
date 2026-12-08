@@ -1,0 +1,74 @@
+# Production (Coolify, or any Docker host). For local development, add docker-compose.dev.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
+#
+# The ${...} variables show up on Coolify's environment variables page.
+# SERVICE_PASSWORD_POSTGRES is generated automatically by Coolify.
+
+x-app-env: &app-env
+  NODE_ENV: production
+  DATABASE_URL: postgres://bot:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/bot
+  COMMUNITY_NAME: ${COMMUNITY_NAME:-}
+  COMMUNITY_DESCRIPTION: ${COMMUNITY_DESCRIPTION:-}
+  EXTRA_TOPICS: ${EXTRA_TOPICS:-}
+  BOT_LOCALE: ${BOT_LOCALE:-en}
+  DISCORD_TOKEN: ${DISCORD_TOKEN:?}
+  DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:?}
+  OWNER_USER_ID: ${OWNER_USER_ID:?}
+  NOTES_CHANNEL_ID: ${NOTES_CHANNEL_ID:-}
+  DISCORD_INDEX_CHANNELS: ${DISCORD_INDEX_CHANNELS:-}
+  DISCORD_REPLY_CHANNELS: ${DISCORD_REPLY_CHANNELS:-}
+  DISCORD_AUTO_REPLY_CHANNELS: ${DISCORD_AUTO_REPLY_CHANNELS:-}
+  DOCS_URLS: ${DOCS_URLS:-}
+  WEBSITE_URLS: ${WEBSITE_URLS:-}
+  WEB_EXCLUDE_PATHS: ${WEB_EXCLUDE_PATHS:-}
+  GITHUB_REPOS: ${GITHUB_REPOS:-}
+  GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?}
+  VOYAGE_API_KEY: ${VOYAGE_API_KEY:?}
+  AGENT_MODEL: ${AGENT_MODEL:-claude-sonnet-5-5}
+  TRIAGE_MODEL: ${TRIAGE_MODEL:-claude-haiku-5-5}
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-voyage-4}
+  RERANK_MODEL: ${RERANK_MODEL:-rerank-3}
+  DAILY_BUDGET_USD: ${DAILY_BUDGET_USD:-}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bot
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}
+      POSTGRES_DB: bot
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Reachable only by the other services in this stack; nothing is published on the host.
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bot -d bot"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  bot:
+    build: .
+    # Applies pending migrations before starting (the bot and the worker do not collide).
+    command: ["sh", "-c", "node src/db/migrate.ts && exec node src/bot/index.ts"]
+    restart: unless-stopped
+    environment: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    build: .
+    command: ["sh", "-c", "node src/db/migrate.ts && exec node src/worker/index.ts"]
+    restart: unless-stopped
+    environment: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
