@@ -30,6 +30,7 @@ export function actionsFor(
   authorName: string,
   t: Strings,
   notes: OwnerNotes,
+  allowDms: boolean,
 ): AgentActions & { reacted(): boolean } {
   const log = (action: string, details: Record<string, unknown>) =>
     db.insert(actionLog).values({
@@ -75,22 +76,25 @@ export function actionsFor(
       return "Note delivered to the owner.";
     },
 
-    async sendSelfDm(text) {
-      if (!message.inGuild()) return "This conversation is already a private message; reply here.";
-      if ((await actionsToday(db, message.author.id, "self_dm")) >= SELF_DMS_PER_DAY) {
-        return `Limit reached: this person already received ${SELF_DMS_PER_DAY} DMs in the last 24 hours. The DM was not sent.`;
-      }
-      try {
-        await message.author.send(text);
-      } catch (err) {
-        if (dmsClosed(err)) {
-          return "Could not send: the person has private messages closed for this server.";
-        }
-        throw err;
-      }
-      await log("self_dm", { text });
-      return "DM sent.";
-    },
+    sendSelfDm: !allowDms
+      ? undefined
+      : async (text) => {
+          if (!message.inGuild())
+            return "This conversation is already a private message; reply here.";
+          if ((await actionsToday(db, message.author.id, "self_dm")) >= SELF_DMS_PER_DAY) {
+            return `Limit reached: this person already received ${SELF_DMS_PER_DAY} DMs in the last 24 hours. The DM was not sent.`;
+          }
+          try {
+            await message.author.send(text);
+          } catch (err) {
+            if (dmsClosed(err)) {
+              return "Could not send: the person has private messages closed for this server.";
+            }
+            throw err;
+          }
+          await log("self_dm", { text });
+          return "DM sent.";
+        },
 
     async react(emoji) {
       // One reaction per message; repeated requests are ignored without an error.

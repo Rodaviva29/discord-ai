@@ -59,9 +59,17 @@ const baseSchema = z.object({
   DISCORD_INDEX_CHANNELS: snowflakeList,
   /**
    * Channels and categories where the bot may reply. Empty allows every channel in the
-   * guild. DMs are always allowed.
+   * guild. DMs are governed by DISCORD_ALLOW_DMS.
    */
   DISCORD_REPLY_CHANNELS: snowflakeList,
+  /**
+   * Whether members may talk to the bot by direct message, and ask it to DM them. When
+   * false it ignores members' DMs; the owner can still DM it, and still receives notes.
+   */
+  DISCORD_ALLOW_DMS: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((value) => value === "true"),
   /** Channels and categories where the bot may reply without being mentioned. */
   DISCORD_AUTO_REPLY_CHANNELS: snowflakeList,
   /** Official documentation sites to index. */

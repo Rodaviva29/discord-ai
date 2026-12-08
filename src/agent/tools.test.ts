@@ -31,6 +31,8 @@ test("the note-saving tool is offered only when the action exists", () => {
   const names = (extra: object) => toolsFor({ ...actions, ...extra }).map((t) => t.name);
   expect(names({})).not.toContain("save_note");
   expect(names({ saveNote: async () => "" })).toContain("save_note");
+  expect(names({})).toContain("send_self_dm");
+  expect(names({ sendSelfDm: undefined })).not.toContain("send_self_dm");
 });
 
 test("profile, style and notes go into the prompt, most stable block first", () => {

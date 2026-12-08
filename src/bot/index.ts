@@ -105,9 +105,14 @@ function inChannelList(message: Message | PartialMessage, list: Set<string>): bo
   return Boolean(grandparentId && list.has(grandparentId));
 }
 
-/** May the bot reply here? Always in DMs; in the guild, only in the allowed channels. */
+/**
+ * May the bot reply here? In DMs, when they are allowed (the owner always may); in the
+ * guild, only in the allowed channels.
+ */
 function mayReplyIn(message: Message): boolean {
-  if (!message.inGuild()) return true;
+  if (!message.inGuild()) {
+    return config.DISCORD_ALLOW_DMS || message.author.id === config.OWNER_USER_ID;
+  }
   return replyChannels.size === 0 || inChannelList(message, replyChannels);
 }
 
@@ -196,7 +201,16 @@ async function answer(message: Message): Promise<void> {
   const stopTyping = keepTyping(message);
   try {
     const authorName = displayName(message);
-    const actions = actionsFor(client, db, config.OWNER_USER_ID, message, authorName, t, notes);
+    const actions = actionsFor(
+      client,
+      db,
+      config.OWNER_USER_ID,
+      message,
+      authorName,
+      t,
+      notes,
+      config.DISCORD_ALLOW_DMS,
+    );
     const result = await runAgent(agent, {
       channelContext: await channelContext(message, CONTEXT_MESSAGES),
       authorName,

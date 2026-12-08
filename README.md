@@ -147,7 +147,8 @@ On first start the worker builds the knowledge base by itself. A minute or two l
 | `OWNER_USER_ID` | Receives the notes members ask the bot to pass on. Exempt from rate limits. |
 | `NOTES_CHANNEL_ID` | Channel with the owner's notes for the AI. Only messages from the owner count, plus the notes the bot posts there at the owner's request, so the bot needs permission to read and send in it. Keep it private to the team. |
 | `DISCORD_INDEX_CHANNELS` | Channels whose history enters the knowledge base. |
-| `DISCORD_REPLY_CHANNELS` | Channels and categories where the bot may reply. Empty allows all; a category includes the channels inside it. DMs are always allowed. |
+| `DISCORD_REPLY_CHANNELS` | Channels and categories where the bot may reply. Empty allows all; a category includes the channels inside it. |
+| `DISCORD_ALLOW_DMS` | `true` by default. With `false` the bot ignores members' direct messages and no longer offers to DM them; the owner can still DM it and still receives notes. |
 | `DISCORD_AUTO_REPLY_CHANNELS` | Channels and categories where the bot replies or reacts without being mentioned. They must also be allowed by the previous list. |
 
 > [!WARNING]

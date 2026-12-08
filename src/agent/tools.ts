@@ -115,7 +115,8 @@ const saveNoteTool: LlmTool = {
  */
 export type AgentActions = {
   sendOwnerNote(text: string): Promise<string>;
-  sendSelfDm(text: string): Promise<string>;
+  /** Absent when direct messages with members are turned off. */
+  sendSelfDm?: (text: string) => Promise<string>;
   editOwnMessage(messageId: string, text: string): Promise<string>;
   react(emoji: string): Promise<string>;
   /** Present only when the person talking is the owner and a notes channel exists. */
@@ -131,7 +132,11 @@ export function isSingleEmoji(value: string): boolean {
 
 export function toolsFor(actions: AgentActions | undefined): LlmTool[] {
   if (!actions) return searchTools;
-  return [...searchTools, ...actionTools, ...(actions.saveNote ? [saveNoteTool] : [])];
+  return [
+    ...searchTools,
+    ...actionTools.filter((tool) => tool.name !== "send_self_dm" || actions.sendSelfDm),
+    ...(actions.saveNote ? [saveNoteTool] : []),
+  ];
 }
 
 const noteInput = z.object({ note: z.string().min(1) });
@@ -181,7 +186,9 @@ export async function runTool(ctx: ToolContext, name: string, input: unknown): P
 
   if (ctx.actions) {
     if (name === "send_owner_note") return ctx.actions.sendOwnerNote(noteInput.parse(input).note);
-    if (name === "send_self_dm") return ctx.actions.sendSelfDm(dmInput.parse(input).message);
+    if (name === "send_self_dm" && ctx.actions.sendSelfDm) {
+      return ctx.actions.sendSelfDm(dmInput.parse(input).message);
+    }
     if (name === "save_note" && ctx.actions.saveNote) {
       return ctx.actions.saveNote(noteInput.parse(input).note);
     }
