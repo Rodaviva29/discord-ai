@@ -19,6 +19,11 @@ export type AgentInput = {
   channelContext: string[];
   authorName: string;
   message: string;
+  /** ID of the message being answered, and of the message it replies to, if any. */
+  messageId?: string;
+  repliedToId?: string;
+  /** The author is the configured owner; the model is told, so it knows whose orders these are. */
+  isOwner?: boolean;
   ownerNotes: string[];
   style?: StyleKey;
   /** Actions available in this conversation; without them the agent only searches and answers. */
@@ -32,12 +37,19 @@ export type AgentResult = {
   refused: boolean;
 };
 
+function attributes(input: AgentInput): string {
+  const id = input.messageId ? ` id="${input.messageId}"` : "";
+  const reply = input.repliedToId ? ` replying_to="${input.repliedToId}"` : "";
+  const role = input.isOwner ? ' role="owner"' : "";
+  return role + id + reply;
+}
+
 function userTurn(input: AgentInput): string {
   const today = new Date().toISOString().slice(0, 10);
   const history = input.channelContext.length
     ? `<previous_channel_messages>\n${input.channelContext.join("\n")}\n</previous_channel_messages>\n\n`
     : "";
-  return `${history}Today's date: ${today}\n\n<message author="${input.authorName}">\n${input.message}\n</message>\n\nReply to this message.`;
+  return `${history}Today's date: ${today}\n\n<message author="${input.authorName}"${attributes(input)}>\n${input.message}\n</message>\n\nReply to this message.`;
 }
 
 export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<AgentResult> {

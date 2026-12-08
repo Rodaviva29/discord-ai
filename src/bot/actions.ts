@@ -17,6 +17,17 @@ function dmsClosed(err: unknown): boolean {
   );
 }
 
+function missingPermissions(err: unknown): boolean {
+  return err instanceof DiscordAPIError && err.code === RESTJSONErrorCodes.MissingPermissions;
+}
+
+function pinLimitReached(err: unknown): boolean {
+  return (
+    err instanceof DiscordAPIError &&
+    err.code === RESTJSONErrorCodes.MaximumNumberOfPinsReachedForTheChannel
+  );
+}
+
 /**
  * Actions the agent can trigger while answering `message`. The recipients are fixed here
  * (the owner and the message author); the model only chooses the text. The strings
@@ -43,9 +54,33 @@ export function actionsFor(
 
   let reacted = false;
   // Only the owner can add notes, and only when there is a channel to keep them in.
-  const mayAddNotes = message.author.id === ownerId && notes.enabled;
+  const isOwner = message.author.id === ownerId;
+  const mayAddNotes = isOwner && notes.enabled;
 
   return {
+    pinMessage: isOwner
+      ? async (messageId, pin) => {
+          const target = await message.channel.messages.fetch(messageId).catch(() => null);
+          if (!target) return "There is no message with that ID in this channel.";
+          if (target.pinned === pin) {
+            return pin ? "That message is already pinned." : "That message is not pinned.";
+          }
+          try {
+            await (pin ? target.pin() : target.unpin());
+          } catch (err) {
+            if (missingPermissions(err)) {
+              return "Could not do it: the bot lacks the permission to pin messages in this channel.";
+            }
+            if (pinLimitReached(err)) {
+              return "Could not pin: this channel has reached its limit of pinned messages.";
+            }
+            throw err;
+          }
+          await log(pin ? "pin_message" : "unpin_message", { targetMessageId: messageId });
+          return pin ? "Message pinned." : "Message unpinned.";
+        }
+      : undefined,
+
     saveNote: mayAddNotes
       ? async (text) => {
           try {

@@ -160,9 +160,9 @@ async function channelContext(message: Message, limit: number): Promise<string[]
     .filter((m) => m.content.trim())
     .sort((a, b) => a.createdTimestamp - b.createdTimestamp)
     .map((m) => {
-      // The bot's own messages carry their ID so it can correct them.
-      const who = m.author.id === client.user?.id ? `you (bot), id=${m.id}` : displayName(m);
-      return `[${who}]: ${m.content}`;
+      // Every message carries its ID: the bot can correct its own, and pin any of them.
+      const who = m.author.id === client.user?.id ? "you (bot)" : displayName(m);
+      return `[${who}, id=${m.id}]: ${m.content}`;
     });
 }
 
@@ -215,6 +215,9 @@ async function answer(message: Message): Promise<void> {
       channelContext: await channelContext(message, CONTEXT_MESSAGES),
       authorName,
       message: cleanContent(message) || t.emptyMessage,
+      messageId: message.id,
+      isOwner,
+      repliedToId: message.reference?.messageId,
       ownerNotes: notes.current,
       style: settings.style,
       actions,

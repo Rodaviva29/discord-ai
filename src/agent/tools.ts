@@ -109,6 +109,22 @@ const saveNoteTool: LlmTool = {
   },
 };
 
+/** Offered only to the owner. */
+const pinTool: LlmTool = {
+  name: "pin_message",
+  description:
+    'Pins or unpins a message in this channel. Use it when the owner asks you to pin something. The message ID comes from the conversation: the ID of the owner\'s own message, the ID of the message they are replying to, or an ID shown in the channel history. When the owner says "pin this" while replying to a message, pin the message they replied to.',
+  parameters: {
+    type: "object",
+    properties: {
+      message_id: { type: "string", description: "ID of the message to pin or unpin." },
+      pin: { type: "boolean", description: "true to pin, false to unpin." },
+    },
+    required: ["message_id", "pin"],
+    additionalProperties: false,
+  },
+};
+
 /**
  * Actions with an effect outside the conversation. The recipient is never chosen by the
  * model: whoever implements these functions fixes the owner and the message author.
@@ -121,6 +137,8 @@ export type AgentActions = {
   react(emoji: string): Promise<string>;
   /** Present only when the person talking is the owner and a notes channel exists. */
   saveNote?: (text: string) => Promise<string>;
+  /** Present only when the person talking is the owner. */
+  pinMessage?: (messageId: string, pin: boolean) => Promise<string>;
 };
 
 /** A single Unicode emoji, with optional modifiers (skin tone, ZWJ sequences). */
@@ -136,9 +154,11 @@ export function toolsFor(actions: AgentActions | undefined): LlmTool[] {
     ...searchTools,
     ...actionTools.filter((tool) => tool.name !== "send_self_dm" || actions.sendSelfDm),
     ...(actions.saveNote ? [saveNoteTool] : []),
+    ...(actions.pinMessage ? [pinTool] : []),
   ];
 }
 
+const pinInput = z.object({ message_id: z.string().regex(/^\d+$/), pin: z.boolean() });
 const noteInput = z.object({ note: z.string().min(1) });
 const dmInput = z.object({ message: z.string().min(1).max(2000) });
 const editInput = z.object({
@@ -188,6 +208,10 @@ export async function runTool(ctx: ToolContext, name: string, input: unknown): P
     if (name === "send_owner_note") return ctx.actions.sendOwnerNote(noteInput.parse(input).note);
     if (name === "send_self_dm" && ctx.actions.sendSelfDm) {
       return ctx.actions.sendSelfDm(dmInput.parse(input).message);
+    }
+    if (name === "pin_message" && ctx.actions.pinMessage) {
+      const { message_id, pin } = pinInput.parse(input);
+      return ctx.actions.pinMessage(message_id, pin);
     }
     if (name === "save_note" && ctx.actions.saveNote) {
       return ctx.actions.saveNote(noteInput.parse(input).note);
