@@ -96,6 +96,19 @@ const actionTools: LlmTool[] = [
   },
 ];
 
+/** Offered only to the owner, and only when a notes channel is configured. */
+const saveNoteTool: LlmTool = {
+  name: "save_note",
+  description:
+    "Saves a note from the owner as a standing instruction or fact for you, by posting it in the owner's notes channel. From then on it is part of your notes in every conversation. Use it when the owner tells you something to remember, gives you a new fact or corrects you. Write the note as one self-contained statement that makes sense without this conversation (include names and dates in full), in the owner's language.",
+  parameters: {
+    type: "object",
+    properties: { note: { type: "string", description: "The note, as a standalone statement." } },
+    required: ["note"],
+    additionalProperties: false,
+  },
+};
+
 /**
  * Actions with an effect outside the conversation. The recipient is never chosen by the
  * model: whoever implements these functions fixes the owner and the message author.
@@ -105,6 +118,8 @@ export type AgentActions = {
   sendSelfDm(text: string): Promise<string>;
   editOwnMessage(messageId: string, text: string): Promise<string>;
   react(emoji: string): Promise<string>;
+  /** Present only when the person talking is the owner and a notes channel exists. */
+  saveNote?: (text: string) => Promise<string>;
 };
 
 /** A single Unicode emoji, with optional modifiers (skin tone, ZWJ sequences). */
@@ -115,7 +130,8 @@ export function isSingleEmoji(value: string): boolean {
 }
 
 export function toolsFor(actions: AgentActions | undefined): LlmTool[] {
-  return actions ? [...searchTools, ...actionTools] : searchTools;
+  if (!actions) return searchTools;
+  return [...searchTools, ...actionTools, ...(actions.saveNote ? [saveNoteTool] : [])];
 }
 
 const noteInput = z.object({ note: z.string().min(1) });
@@ -166,6 +182,9 @@ export async function runTool(ctx: ToolContext, name: string, input: unknown): P
   if (ctx.actions) {
     if (name === "send_owner_note") return ctx.actions.sendOwnerNote(noteInput.parse(input).note);
     if (name === "send_self_dm") return ctx.actions.sendSelfDm(dmInput.parse(input).message);
+    if (name === "save_note" && ctx.actions.saveNote) {
+      return ctx.actions.saveNote(noteInput.parse(input).note);
+    }
     if (name === "react") return ctx.actions.react(reactInput.parse(input).emoji.trim());
     if (name === "fix_message") {
       const { message_id, new_text } = editInput.parse(input);

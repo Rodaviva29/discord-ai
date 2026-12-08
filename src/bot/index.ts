@@ -196,7 +196,7 @@ async function answer(message: Message): Promise<void> {
   const stopTyping = keepTyping(message);
   try {
     const authorName = displayName(message);
-    const actions = actionsFor(client, db, config.OWNER_USER_ID, message, authorName, t);
+    const actions = actionsFor(client, db, config.OWNER_USER_ID, message, authorName, t, notes);
     const result = await runAgent(agent, {
       channelContext: await channelContext(message, CONTEXT_MESSAGES),
       authorName,

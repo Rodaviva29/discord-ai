@@ -21,6 +21,18 @@ test("without actions the agent only has the search tools", () => {
   expect(toolsFor(undefined).map((t) => t.name)).toEqual(["search", "open_document"]);
 });
 
+test("the note-saving tool is offered only when the action exists", () => {
+  const actions = {
+    sendOwnerNote: async () => "",
+    sendSelfDm: async () => "",
+    editOwnMessage: async () => "",
+    react: async () => "",
+  };
+  const names = (extra: object) => toolsFor({ ...actions, ...extra }).map((t) => t.name);
+  expect(names({})).not.toContain("save_note");
+  expect(names({ saveNote: async () => "" })).toContain("save_note");
+});
+
 test("profile, style and notes go into the prompt, most stable block first", () => {
   const system = buildSystem(profile, ["note A"], "serious");
   expect(system).toHaveLength(3);

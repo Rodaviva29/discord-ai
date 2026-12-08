@@ -4,6 +4,7 @@ import type { Db } from "../db/client.ts";
 import { actionLog } from "../db/schema.ts";
 import type { Strings } from "../i18n.ts";
 import { actionsToday } from "./limits.ts";
+import type { OwnerNotes } from "./notes.ts";
 
 const OWNER_NOTES_PER_DAY = 3;
 const SELF_DMS_PER_DAY = 5;
@@ -28,6 +29,7 @@ export function actionsFor(
   message: Message,
   authorName: string,
   t: Strings,
+  notes: OwnerNotes,
 ): AgentActions & { reacted(): boolean } {
   const log = (action: string, details: Record<string, unknown>) =>
     db.insert(actionLog).values({
@@ -39,8 +41,22 @@ export function actionsFor(
     });
 
   let reacted = false;
+  // Only the owner can add notes, and only when there is a channel to keep them in.
+  const mayAddNotes = message.author.id === ownerId && notes.enabled;
 
   return {
+    saveNote: mayAddNotes
+      ? async (text) => {
+          try {
+            await notes.add(text);
+          } catch {
+            return "Could not save the note: the bot cannot write in the notes channel.";
+          }
+          await log("save_note", { text });
+          return "Note saved. It is now part of your notes.";
+        }
+      : undefined,
+
     reacted: () => reacted,
 
     async sendOwnerNote(text) {

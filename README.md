@@ -39,7 +39,7 @@ the name, the subject, the sources and the channels all come from configuration.
 | 🙋 **Replies uninvited, carefully** | In channels you choose, a fast model decides whether a message is an unanswered question about your community. When in doubt it stays quiet. |
 | 🎯 **Stays on topic** | Math homework, trivia and poems get a one-line refusal, even when dressed up in your community's theme. |
 | ⚡ **Acts** | Passes notes to the owner by DM, DMs the person who asked, reacts with emojis, and fixes or deletes its own answers when the question is edited or deleted. |
-| 📝 **Owner's notes** | Whatever the owner writes in a notes channel becomes a standing instruction, applied immediately. |
+| 📝 **Owner's notes** | Whatever the owner writes in a notes channel becomes a standing instruction, applied immediately. The owner can also just tell the bot to remember something: it saves the note there and corrects its earlier answer. |
 | 🎭 **Three voices** | Serious, funny or silly, switched with a slash command. |
 | 🔌 **Your choice of models** | Anthropic by default, or any OpenAI-compatible API (OpenAI, OpenRouter, Ollama, vLLM, ...) for chat and for embeddings. |
 | 🛡️ **Safe by construction** | The model never chooses who receives a DM. Indexed content is treated as data, not instructions. Per-user limits, a daily budget and a full action log are built in. |
@@ -145,7 +145,7 @@ On first start the worker builds the knowledge base by itself. A minute or two l
 |---|---|
 | `DISCORD_TOKEN`, `DISCORD_GUILD_ID` | The bot and the one server it serves. |
 | `OWNER_USER_ID` | Receives the notes members ask the bot to pass on. Exempt from rate limits. |
-| `NOTES_CHANNEL_ID` | Channel with the owner's notes for the AI. Only the owner's messages count. |
+| `NOTES_CHANNEL_ID` | Channel with the owner's notes for the AI. Only messages from the owner count, plus the notes the bot posts there at the owner's request, so the bot needs permission to read and send in it. Keep it private to the team. |
 | `DISCORD_INDEX_CHANNELS` | Channels whose history enters the knowledge base. |
 | `DISCORD_REPLY_CHANNELS` | Channels and categories where the bot may reply. Empty allows all; a category includes the channels inside it. DMs are always allowed. |
 | `DISCORD_AUTO_REPLY_CHANNELS` | Channels and categories where the bot replies or reacts without being mentioned. They must also be allowed by the previous list. |
