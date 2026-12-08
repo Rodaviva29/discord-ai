@@ -2,7 +2,13 @@ import type { StyleKey } from "../i18n.ts";
 import type { Llm, ToolResult } from "../llm/types.ts";
 import { logger } from "../logger.ts";
 import { buildSystem, type Profile } from "./prompt.ts";
-import { type AgentActions, runTool, type ToolContext, toolsFor } from "./tools.ts";
+import {
+  type AgentActions,
+  type ExtraTools,
+  runTool,
+  type ToolContext,
+  toolsFor,
+} from "./tools.ts";
 import { recordUsage } from "./usage.ts";
 
 /** Tool rounds per answer; once exhausted, the model answers with what it has. */
@@ -22,8 +28,10 @@ export type AgentInput = {
   /** ID of the message being answered, and of the message it replies to, if any. */
   messageId?: string;
   repliedToId?: string;
-  /** The author is the configured owner; the model is told, so it knows whose orders these are. */
-  isOwner?: boolean;
+  /** The author is on the team; the model is told, so it knows whose requests these are. */
+  role?: "owner" | "moderator" | null;
+  /** Tools from connected services that this conversation may use. */
+  extraTools?: ExtraTools;
   ownerNotes: string[];
   /** Notes the owner deleted recently: things the agent must no longer state. */
   retractedNotes?: string[];
@@ -42,7 +50,7 @@ export type AgentResult = {
 function attributes(input: AgentInput): string {
   const id = input.messageId ? ` id="${input.messageId}"` : "";
   const reply = input.repliedToId ? ` replying_to="${input.repliedToId}"` : "";
-  const role = input.isOwner ? ' role="owner"' : "";
+  const role = input.role ? ` role="${input.role}"` : "";
   return role + id + reply;
 }
 
@@ -55,12 +63,17 @@ function userTurn(input: AgentInput): string {
 }
 
 export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<AgentResult> {
-  const toolContext: ToolContext = { db: deps.db, embedder: deps.embedder, actions: input.actions };
+  const toolContext: ToolContext = {
+    db: deps.db,
+    embedder: deps.embedder,
+    actions: input.actions,
+    extra: input.extraTools,
+  };
   const conversation = deps.llm.converse({
     model: deps.model,
     system: buildSystem(deps.profile, input.ownerNotes, input.style, input.retractedNotes),
     user: userTurn(input),
-    tools: toolsFor(input.actions),
+    tools: toolsFor(input.actions, input.extraTools),
   });
   let toolCalls = 0;
 

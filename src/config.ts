@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { z } from "zod";
 import type { Profile } from "./agent/prompt.ts";
+import { PERMISSIONS } from "./bot/privileges.ts";
 import { strings } from "./i18n.ts";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
@@ -31,6 +32,40 @@ const list = z
   );
 const urlList = list.pipe(z.array(z.url({ protocol: /^https?$/ })));
 
+/** JSON array of MCP servers; tool lists are explicit, so nothing is offered by accident. */
+const mcpServers = z
+  .string()
+  .default("[]")
+  .transform((value, ctx) => {
+    try {
+      return JSON.parse(value) as unknown;
+    } catch {
+      ctx.addIssue({ code: "custom", message: "must be a JSON array" });
+      return z.NEVER;
+    }
+  })
+  .pipe(
+    z.array(
+      z
+        .object({
+          name: z.string().regex(/^[a-z0-9_-]{1,24}$/, "lowercase letters, digits, _ and -"),
+          url: z.url({ protocol: /^https?$/ }),
+          token: z.string().optional(),
+          headers: z.record(z.string(), z.string()).optional(),
+          public_tools: z.array(z.string()).default([]),
+          team_tools: z.array(z.string()).default([]),
+        })
+        .transform((server) => ({
+          name: server.name,
+          url: server.url,
+          token: server.token,
+          headers: server.headers,
+          publicTools: server.public_tools,
+          teamTools: server.team_tools,
+        })),
+    ),
+  );
+
 export type WebSource = {
   /** Starting address; only pages on the same domain are followed. */
   url: string;
@@ -53,6 +88,22 @@ const baseSchema = z.object({
   DISCORD_TOKEN: z.string().min(1),
   DISCORD_GUILD_ID: snowflake,
   OWNER_USER_ID: snowflake,
+  /** Moderators, by user ID and by Discord role ID. */
+  MODERATOR_USER_IDS: snowflakeList,
+  MODERATOR_ROLE_IDS: snowflakeList,
+  /** What moderators may ask for: any of pin, poll, notes, commands, mcp. The owner may do all. */
+  MODERATOR_PERMISSIONS: z
+    .string()
+    .default("pin,poll")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((item) => item.trim().toLowerCase())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.enum(PERMISSIONS))),
+  /** MCP servers whose tools the agent may use, as a JSON array (see the README). */
+  MCP_SERVERS: mcpServers,
   /** Channel holding the owner's notes for the AI; only the owner's messages count. */
   NOTES_CHANNEL_ID: snowflake.optional(),
   /** Channels whose history is indexed; no other channel enters the knowledge base. */

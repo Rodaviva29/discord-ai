@@ -96,11 +96,11 @@ const actionTools: LlmTool[] = [
   },
 ];
 
-/** Offered only to the owner, and only when a notes channel is configured. */
+/** Offered to team members allowed to save notes, when a notes channel is configured. */
 const saveNoteTool: LlmTool = {
   name: "save_note",
   description:
-    "Saves a note from the owner as a standing instruction or fact for you, by posting it in the owner's notes channel. From then on it is part of your notes in every conversation. Use it when the owner tells you something to remember, gives you a new fact or corrects you. Write the note as one self-contained statement that makes sense without this conversation (include names and dates in full), in the owner's language.",
+    "Saves a note as a standing instruction or fact for you, by posting it in the team's notes channel. From then on it is part of your notes in every conversation. Use it when a team member tells you something to remember, gives you a new fact or corrects you. Write the note as one self-contained statement that makes sense without this conversation (include names and dates in full), in the language they wrote in.",
   parameters: {
     type: "object",
     properties: { note: { type: "string", description: "The note, as a standalone statement." } },
@@ -109,11 +109,11 @@ const saveNoteTool: LlmTool = {
   },
 };
 
-/** Offered only to the owner. */
+/** Offered to team members allowed to pin. */
 const pinTool: LlmTool = {
   name: "pin_message",
   description:
-    'Pins or unpins a message. Use it when the owner asks you to pin something. The message ID comes from the conversation: the ID of the owner\'s own message, the ID of the message they are replying to, an ID shown in the channel history, or an ID or message link the owner writes out. A Discord message link has the form https://discord.com/channels/<server>/<channel>/<message>: take the message ID from the last part and the channel ID from the part before it. When the owner says "pin this" while replying to a message, pin the message they replied to.',
+    'Pins or unpins a message. Use it when a team member asks you to pin something. The message ID comes from the conversation: the ID of their own message, the ID of the message they are replying to, an ID shown in the channel history, or an ID or message link they write out. A Discord message link has the form https://discord.com/channels/<server>/<channel>/<message>: take the message ID from the last part and the channel ID from the part before it. When they say "pin this" while replying to a message, pin the message they replied to.',
   parameters: {
     type: "object",
     properties: {
@@ -130,11 +130,11 @@ const pinTool: LlmTool = {
   },
 };
 
-/** Offered only to the owner. */
+/** Offered to team members allowed to create polls. */
 const pollTool: LlmTool = {
   name: "create_poll",
   description:
-    "Creates a native Discord poll in this channel. Use it when the owner asks for a poll. Write the question and the options in the owner's language. If the owner does not say how long it should run, use 24 hours; if they do not say whether several options can be picked, use false.",
+    "Creates a native Discord poll in this channel. Use it when a team member asks for a poll. Write the question and the options in the language they wrote in. If they do not say how long it should run, use 24 hours; if they do not say whether several options can be picked, use false.",
   parameters: {
     type: "object",
     properties: {
@@ -155,6 +155,15 @@ const pollTool: LlmTool = {
   },
 };
 
+/**
+ * Tools that come from outside the bot, such as the ones of connected MCP servers. The
+ * caller decides which of them a given conversation may use.
+ */
+export type ExtraTools = {
+  tools: LlmTool[];
+  call(name: string, input: unknown): Promise<string>;
+};
+
 export type PollRequest = {
   question: string;
   options: string[];
@@ -172,11 +181,11 @@ export type AgentActions = {
   sendSelfDm?: (text: string) => Promise<string>;
   editOwnMessage(messageId: string, text: string): Promise<string>;
   react(emoji: string): Promise<string>;
-  /** Present only when the person talking is the owner and a notes channel exists. */
+  /** Present only for team members allowed to save notes, when a notes channel exists. */
   saveNote?: (text: string) => Promise<string>;
-  /** Present only when the person talking is the owner. */
+  /** Present only for team members allowed to pin. */
   pinMessage?: (messageId: string, pin: boolean, channelId: string | null) => Promise<string>;
-  /** Present only when the person talking is the owner. */
+  /** Present only for team members allowed to create polls. */
   createPoll?: (poll: PollRequest) => Promise<string>;
 };
 
@@ -187,14 +196,16 @@ export function isSingleEmoji(value: string): boolean {
   );
 }
 
-export function toolsFor(actions: AgentActions | undefined): LlmTool[] {
-  if (!actions) return searchTools;
+export function toolsFor(actions: AgentActions | undefined, extra?: ExtraTools): LlmTool[] {
+  const extraTools = extra?.tools ?? [];
+  if (!actions) return [...searchTools, ...extraTools];
   return [
     ...searchTools,
     ...actionTools.filter((tool) => tool.name !== "send_self_dm" || actions.sendSelfDm),
     ...(actions.saveNote ? [saveNoteTool] : []),
     ...(actions.pinMessage ? [pinTool] : []),
     ...(actions.createPoll ? [pollTool] : []),
+    ...extraTools,
   ];
 }
 
@@ -222,7 +233,12 @@ const reactInput = z.object({
 const searchInput = z.object({ query: z.string().min(1), sources: z.array(z.enum(SOURCES)) });
 const openInput = z.object({ document_id: z.number().int() });
 
-export type ToolContext = { db: Db; embedder: Embedder; actions?: AgentActions };
+export type ToolContext = {
+  db: Db;
+  embedder: Embedder;
+  actions?: AgentActions;
+  extra?: ExtraTools;
+};
 
 /** Runs a tool and returns the text to hand back to the model. Errors are thrown. */
 export async function runTool(ctx: ToolContext, name: string, input: unknown): Promise<string> {
@@ -282,6 +298,8 @@ export async function runTool(ctx: ToolContext, name: string, input: unknown): P
       return ctx.actions.editOwnMessage(message_id, new_text);
     }
   }
+
+  if (ctx.extra?.tools.some((tool) => tool.name === name)) return ctx.extra.call(name, input);
 
   throw new Error(`Unknown tool: ${name}`);
 }

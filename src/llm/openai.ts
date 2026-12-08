@@ -50,7 +50,7 @@ export function createOpenAiLlm(options: { apiKey?: string; baseUrl?: string }):
           name: tool.name,
           description: tool.description,
           parameters: tool.parameters,
-          strict: true,
+          strict: tool.strict !== false,
         },
       }));
       let lastMessage: OpenAI.Chat.Completions.ChatCompletionMessage | null = null;

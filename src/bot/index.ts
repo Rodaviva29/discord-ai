@@ -16,12 +16,14 @@ import { strings } from "../i18n.ts";
 import { createEmbedder } from "../ingest/embed.ts";
 import { createLlm } from "../llm/index.ts";
 import { logger } from "../logger.ts";
+import { McpHub } from "../mcp/hub.ts";
 import { actionsFor } from "./actions.ts";
 import { callsByName, replyText } from "./addressing.ts";
 import { type BotSettings, buildCommands, handleCommand } from "./commands.ts";
 import { HistoryRecorder } from "./history.ts";
 import { DailyBudget, SlidingWindow } from "./limits.ts";
 import { OwnerNotes } from "./notes.ts";
+import { type PrivilegeConfig, type Privileges, resolvePrivileges } from "./privileges.ts";
 import { keepTyping, splitForDiscord } from "./reply.ts";
 import {
   forgetReplies,
@@ -74,6 +76,14 @@ const replyChannels = new Set(config.DISCORD_REPLY_CHANNELS);
 const autoReplyChannels = new Set(config.DISCORD_AUTO_REPLY_CHANNELS);
 /** Channel -> who the bot last talked to, and when. */
 const lastExchange = new Map<string, { userId: string; at: number }>();
+
+const privilegeConfig: PrivilegeConfig = {
+  ownerId: config.OWNER_USER_ID,
+  moderatorUserIds: config.MODERATOR_USER_IDS,
+  moderatorRoleIds: config.MODERATOR_ROLE_IDS,
+  moderatorPermissions: config.MODERATOR_PERMISSIONS,
+};
+const mcp = await McpHub.connect(config.MCP_SERVERS);
 
 const settings: BotSettings = { enabled: true, auto: true, style: "funny" };
 // Only used to ask the worker for jobs; the queue itself is managed by the worker.
@@ -191,9 +201,21 @@ async function spontaneous(message: Message): Promise<{ reply: boolean; emoji: s
   };
 }
 
+/** What the author may ask for beyond a regular member, from the owner ID and their roles. */
+async function privilegesOf(message: Message): Promise<Privileges> {
+  // In a DM there is no member object: look the person up in the guild.
+  const member =
+    message.member ??
+    (await client.guilds.cache
+      .get(config.DISCORD_GUILD_ID)
+      ?.members.fetch(message.author.id)
+      .catch(() => null));
+  return resolvePrivileges(privilegeConfig, message.author.id, member?.roles.cache.keys() ?? []);
+}
+
 async function answer(message: Message): Promise<void> {
-  const isOwner = message.author.id === config.OWNER_USER_ID;
-  if (!isOwner && !userLimit.allow(message.author.id)) {
+  const privileges = await privilegesOf(message);
+  if (privileges.role !== "owner" && !userLimit.allow(message.author.id)) {
     await message.react("⏳").catch(() => {});
     return;
   }
@@ -210,13 +232,24 @@ async function answer(message: Message): Promise<void> {
       t,
       notes,
       config.DISCORD_ALLOW_DMS,
+      privileges,
+    );
+    const extraTools = mcp.toolsFor(privileges.can("mcp"), (server, tool, input) =>
+      db.insert(actionLog).values({
+        action: "mcp_call",
+        requestedBy: message.author.id,
+        channelId: message.channelId,
+        messageId: message.id,
+        details: { server, tool, input: JSON.stringify(input ?? null).slice(0, 2000) },
+      }),
     );
     const result = await runAgent(agent, {
       channelContext: await channelContext(message, CONTEXT_MESSAGES),
       authorName,
       message: cleanContent(message) || t.emptyMessage,
       messageId: message.id,
-      isOwner,
+      role: privileges.role,
+      extraTools,
       repliedToId: message.reference?.messageId,
       ownerNotes: notes.current,
       retractedNotes: notes.retracted,
@@ -306,7 +339,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       boss,
       settings,
       strings: t,
-      ownerId: config.OWNER_USER_ID,
+      privileges: privilegeConfig,
       dailyBudgetUsd: config.DAILY_BUDGET_USD,
     });
   } catch (err) {
@@ -374,6 +407,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, async () => {
     logger.info({ signal }, "Shutting down");
     await client.destroy();
+    await mcp.close();
     await boss.stop().catch(() => {});
     await pool.end();
     process.exit(0);

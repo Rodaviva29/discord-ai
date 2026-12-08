@@ -5,6 +5,7 @@ import { actionLog } from "../db/schema.ts";
 import type { Strings } from "../i18n.ts";
 import { actionsToday } from "./limits.ts";
 import type { OwnerNotes } from "./notes.ts";
+import type { Privileges } from "./privileges.ts";
 
 const OWNER_NOTES_PER_DAY = 3;
 const SELF_DMS_PER_DAY = 5;
@@ -30,7 +31,8 @@ function pinLimitReached(err: unknown): boolean {
 
 /**
  * Actions the agent can trigger while answering `message`. The recipients are fixed here
- * (the owner and the message author); the model only chooses the text. The strings
+ * (the owner and the message author); the model only chooses the text. Team actions
+ * (pinning, polls, notes) exist only when the author's privileges grant them. The strings
  * returned go back to the model, so they are in English whatever the bot's locale.
  */
 export function actionsFor(
@@ -42,6 +44,7 @@ export function actionsFor(
   t: Strings,
   notes: OwnerNotes,
   allowDms: boolean,
+  privileges: Privileges,
 ): AgentActions & { reacted(): boolean } {
   const log = (action: string, details: Record<string, unknown>) =>
     db.insert(actionLog).values({
@@ -53,12 +56,11 @@ export function actionsFor(
     });
 
   let reacted = false;
-  // Only the owner can add notes, and only when there is a channel to keep them in.
-  const isOwner = message.author.id === ownerId;
-  const mayAddNotes = isOwner && notes.enabled;
+  // Notes need both the permission and a channel to keep them in.
+  const mayAddNotes = privileges.can("notes") && notes.enabled;
 
   return {
-    pinMessage: isOwner
+    pinMessage: privileges.can("pin")
       ? async (messageId, pin, channelId) => {
           // A message link can point at another channel, but only within this guild.
           const channel =
@@ -90,7 +92,7 @@ export function actionsFor(
         }
       : undefined,
 
-    createPoll: isOwner
+    createPoll: privileges.can("poll")
       ? async (poll) => {
           if (!message.channel.isSendable()) return "The bot cannot write in this channel.";
           try {

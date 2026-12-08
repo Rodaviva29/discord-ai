@@ -9,6 +9,11 @@ export type LlmTool = {
   description: string;
   /** JSON Schema of the tool's arguments: an object with every property required. */
   parameters: JsonSchema;
+  /**
+   * Whether the provider should enforce the schema exactly. On by default; turned off for
+   * third-party schemas (MCP tools), which rarely meet the strict-mode rules.
+   */
+  strict?: boolean;
 };
 
 export type ToolCall = { id: string; name: string; input: unknown };

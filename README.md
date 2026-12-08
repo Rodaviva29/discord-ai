@@ -40,6 +40,8 @@ the name, the subject, the sources and the channels all come from configuration.
 | 🎯 **Stays on topic** | Math homework, trivia and poems get a one-line refusal, even when dressed up in your community's theme. |
 | ⚡ **Acts** | Passes notes to the owner by DM, DMs the person who asked, reacts with emojis, fixes or deletes its own answers when the question is edited or deleted, and pins messages or creates polls when the owner asks. |
 | 📝 **Owner's notes** | Whatever the owner writes in a notes channel becomes a standing instruction, applied immediately. The owner can also just tell the bot to remember something: it saves the note there and corrects its earlier answer. Deleting a note withdraws it: the bot stops stating it, even if it is still in the chat history. |
+| 🧑‍🤝‍🧑 **A team, not just an owner** | Moderators, by role or by user, get exactly the abilities you list: pinning, polls, saving notes, slash commands, MCP tools. |
+| 🔗 **MCP servers** | Connect any MCP server over HTTP and the bot can use its tools, with read-only ones open to everyone and the rest kept for the team. |
 | 🎭 **Three voices** | Serious, funny or silly, switched with a slash command. |
 | 🔌 **Your choice of models** | Anthropic by default, or any OpenAI-compatible API (OpenAI, OpenRouter, Ollama, vLLM, ...) for chat and for embeddings. |
 | 🛡️ **Safe by construction** | The model never chooses who receives a DM. Indexed content is treated as data, not instructions. Per-user limits, a daily budget and a full action log are built in. |
@@ -156,6 +158,52 @@ On first start the worker builds the knowledge base by itself. A minute or two l
 > [!WARNING]
 > Only index public channels. Anything in `DISCORD_INDEX_CHANNELS` can show up in an answer
 > to any member.
+
+### Team and permissions
+
+The owner can ask the bot for everything. Moderators can ask for what you grant them.
+
+| Variable | What it is for |
+|---|---|
+| `MODERATOR_ROLE_IDS` | Discord roles whose members are moderators. |
+| `MODERATOR_USER_IDS` | Individual moderators, by user ID. |
+| `MODERATOR_PERMISSIONS` | What moderators may ask for, comma-separated. Default: `pin,poll`. |
+
+| Permission | Lets a moderator |
+|---|---|
+| `pin` | Ask the bot to pin and unpin messages. |
+| `poll` | Ask the bot to create polls. |
+| `notes` | Tell the bot to remember something: it posts the note in the notes channel, where it becomes a standing instruction for everyone's conversations. Grant with care. |
+| `commands` | Use `/ai` and `/style`. Members with *Manage Server* can always use them. |
+| `mcp` | Use the team tools of connected MCP servers. |
+
+Regular members can do none of these. The tools simply are not offered to the model in
+their conversations, so there is nothing to talk it into.
+
+### MCP servers
+
+`MCP_SERVERS` is a JSON array of servers reachable over Streamable HTTP:
+
+```sh
+MCP_SERVERS='[{"name":"wiki","url":"https://wiki.example.com/api/mcp","token":"...","public_tools":["search_pages","read_page"],"team_tools":["write_page","create_page"]}]'
+```
+
+| Field | What it is for |
+|---|---|
+| `name` | Short name; the model sees the tools as `wiki__search_pages`. |
+| `url` | The server's endpoint. |
+| `token` | Sent as a Bearer token. Use `headers` instead for other schemes. |
+| `public_tools` | Tools any member's question may use. |
+| `team_tools` | Tools only the owner and moderators with the `mcp` permission may use. |
+
+Tool lists are explicit: a tool in neither list is never offered, and `"*"` means all of
+the server's tools. A server that is unreachable at startup is logged and skipped.
+
+> [!WARNING]
+> Anyone on Discord can talk to the bot, so `public_tools` should be read-only tools over
+> content that is already public. Keep anything that creates, edits, deletes or publishes
+> in `team_tools`, and prefer a token that can only do what you list. Every MCP call is
+> recorded in `action_log`.
 
 ### Knowledge sources
 
@@ -288,6 +336,8 @@ Or everything in Docker: `pnpm stack:up`, `pnpm stack:logs`, `pnpm stack:down`.
 ### Limits and safeguards
 
 - **Recipients are fixed in code.** The bot only DMs the owner and the person who asked.
+- **Team abilities are gated in code.** Pinning, polls, notes and team MCP tools are only
+  offered to the model when the author's ID or roles grant them.
 - **Per user:** 8 answers in 10 minutes, 3 owner notes and 5 DMs per day.
 - **Uninvited replies:** at most one every 30 seconds per channel.
 - **Everything is logged.** Actions go to `action_log`; tokens and the estimated cost of
@@ -337,7 +387,8 @@ treat it as private.
 src/
   agent/     prompt, tools, the tool loop, triage, cost tracking
   llm/       provider-neutral chat interface: Anthropic and OpenAI-compatible
-  bot/       Discord events, slash commands, actions, limits, owner notes
+  bot/       Discord events, slash commands, actions, privileges, limits, owner notes
+  mcp/       connections to MCP servers and per-audience tool lists
   discord/   history import and conversation grouping
   ingest/    crawler, GitHub reader, chunking, embeddings, storage
   search/    hybrid search and reranking

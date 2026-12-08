@@ -40,7 +40,7 @@ export function createAnthropicLlm(apiKey: string): Llm {
       const toolParams: Anthropic.Beta.BetaTool[] = tools.map((tool) => ({
         name: tool.name,
         description: tool.description,
-        strict: true,
+        ...(tool.strict === false ? {} : { strict: true }),
         input_schema: tool.parameters as Anthropic.Beta.BetaTool["input_schema"],
       }));
       let lastContent: Anthropic.Beta.BetaContentBlock[] = [];

@@ -11,6 +11,7 @@ import type { Db } from "../db/client.ts";
 import { actionLog } from "../db/schema.ts";
 import type { Strings, StyleKey, SyncSource } from "../i18n.ts";
 import { JOBS } from "../jobs.ts";
+import { type PrivilegeConfig, resolvePrivileges } from "./privileges.ts";
 import { saveSetting, saveStyle } from "./state.ts";
 
 /** Settings the team changes through commands; stored in the database. */
@@ -88,7 +89,7 @@ export type CommandContext = {
   boss: PgBoss;
   settings: BotSettings;
   strings: Strings;
-  ownerId: string;
+  privileges: PrivilegeConfig;
   dailyBudgetUsd: number | undefined;
 };
 
@@ -133,8 +134,9 @@ export async function handleCommand(
   const c = ctx.strings.commands;
   const reply = (content: string) => interaction.reply({ content, flags: MessageFlags.Ephemeral });
 
+  const roleIds = interaction.inCachedGuild() ? interaction.member.roles.cache.keys() : [];
   const allowed =
-    interaction.user.id === ctx.ownerId ||
+    resolvePrivileges(ctx.privileges, interaction.user.id, roleIds).can("commands") ||
     interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild);
   if (!allowed) {
     await reply(c.teamOnly);
