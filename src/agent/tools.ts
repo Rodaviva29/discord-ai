@@ -1,21 +1,20 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "../db/client.ts";
 import { chunks, documents } from "../db/schema.ts";
 import type { Embedder } from "../ingest/embed.ts";
+import type { LlmTool } from "../llm/types.ts";
 import { hybridSearch } from "../search/hybrid.ts";
 
 const SOURCES = ["docs", "website", "discord", "github"] as const;
 const MAX_DOCUMENT_CHARS = 20_000;
 
-const searchTools: Anthropic.Beta.BetaTool[] = [
+const searchTools: LlmTool[] = [
   {
     name: "search",
     description:
       "Searches the community's knowledge base (documentation, website, Discord history, GitHub) and returns the most relevant excerpts, each with its document ID and link. Use a sentence or the keywords of the question; it works in any language.",
-    strict: true,
-    input_schema: {
+    parameters: {
       type: "object",
       properties: {
         query: { type: "string", description: "What to look for." },
@@ -33,8 +32,7 @@ const searchTools: Anthropic.Beta.BetaTool[] = [
     name: "open_document",
     description:
       "Returns the full text of a document, given the ID from the search results. Use it when an excerpt is cut off or you need the rest of the page.",
-    strict: true,
-    input_schema: {
+    parameters: {
       type: "object",
       properties: { document_id: { type: "integer" } },
       required: ["document_id"],
@@ -43,13 +41,12 @@ const searchTools: Anthropic.Beta.BetaTool[] = [
   },
 ];
 
-const actionTools: Anthropic.Beta.BetaTool[] = [
+const actionTools: LlmTool[] = [
   {
     name: "send_owner_note",
     description:
       "Sends a private message to the owner on behalf of the person talking to you. Use it only when the person explicitly asks to pass on a message, report something to the team or reach the owner. The owner receives the person's name and a link to the message; write the note in full and faithful to what was asked.",
-    strict: true,
-    input_schema: {
+    parameters: {
       type: "object",
       properties: { note: { type: "string", description: "The text to deliver to the owner." } },
       required: ["note"],
@@ -60,8 +57,7 @@ const actionTools: Anthropic.Beta.BetaTool[] = [
     name: "send_self_dm",
     description:
       "Sends a private message to the person talking to you. Use it only when they explicitly ask to receive something by DM. It cannot send DMs to anyone else.",
-    strict: true,
-    input_schema: {
+    parameters: {
       type: "object",
       properties: {
         message: { type: "string", description: "The DM text (max. 2000 characters)." },
@@ -74,8 +70,7 @@ const actionTools: Anthropic.Beta.BetaTool[] = [
     name: "fix_message",
     description:
       "Replaces the text of one of your earlier messages in this channel, given the ID shown in the channel history. Use it when you realize you gave a wrong or incomplete answer: correct the original message and say in a few words that you corrected it.",
-    strict: true,
-    input_schema: {
+    parameters: {
       type: "object",
       properties: {
         message_id: { type: "string", description: "ID of your message to correct." },
@@ -92,8 +87,7 @@ const actionTools: Anthropic.Beta.BetaTool[] = [
     name: "react",
     description:
       "Reacts with an emoji to the message you are answering. Use a single Unicode emoji.",
-    strict: true,
-    input_schema: {
+    parameters: {
       type: "object",
       properties: { emoji: { type: "string", description: "One Unicode emoji." } },
       required: ["emoji"],
@@ -120,7 +114,7 @@ export function isSingleEmoji(value: string): boolean {
   );
 }
 
-export function toolsFor(actions: AgentActions | undefined): Anthropic.Beta.BetaTool[] {
+export function toolsFor(actions: AgentActions | undefined): LlmTool[] {
   return actions ? [...searchTools, ...actionTools] : searchTools;
 }
 

@@ -38,7 +38,10 @@ export type WebSource = {
   type: "docs" | "website";
 };
 
-const schema = z.object({
+const DEFAULT_DIMENSIONS = 1024;
+const DEFAULT_EMBEDDING_MODEL = "voyage-4";
+
+const baseSchema = z.object({
   /** Name of the community or product the bot serves, e.g. "Acme". */
   COMMUNITY_NAME: z.string().default("this community"),
   /** One or two sentences on what it is, written for the model. */
@@ -71,12 +74,27 @@ const schema = z.object({
   GITHUB_REPOS: list.pipe(z.array(z.string().regex(/^[\w.-]+\/[\w.-]+$/, "format: owner/name"))),
   /** Read-only GitHub token; without it only public repositories are read. */
   GITHUB_TOKEN: z.string().optional(),
-  ANTHROPIC_API_KEY: z.string().min(1),
-  VOYAGE_API_KEY: z.string().min(1),
-  AGENT_MODEL: z.string().default("claude-sonnet-5-5"),
-  TRIAGE_MODEL: z.string().default("claude-haiku-5-5"),
-  EMBEDDING_MODEL: z.string().default("voyage-4"),
-  /** Voyage reranking model; empty turns reranking off. */
+  /** Chat model provider: Anthropic, or any OpenAI-compatible API. */
+  LLM_PROVIDER: z.enum(["anthropic", "openai"]).default("anthropic"),
+  ANTHROPIC_API_KEY: z.string().optional(),
+  OPENAI_API_KEY: z.string().optional(),
+  /** Base URL of an OpenAI-compatible API (OpenRouter, Ollama, ...). Empty means OpenAI itself. */
+  OPENAI_BASE_URL: z.url().optional(),
+  /** Model that writes the answers. Defaults to Claude Sonnet on Anthropic; required otherwise. */
+  AGENT_MODEL: z.string().optional(),
+  /** Model that decides whether to reply uninvited. Defaults to Claude Haiku on Anthropic. */
+  TRIAGE_MODEL: z.string().optional(),
+  /** Embedding provider: Voyage, or any OpenAI-compatible embeddings endpoint. */
+  EMBEDDING_PROVIDER: z.enum(["voyage", "openai"]).default("voyage"),
+  VOYAGE_API_KEY: z.string().optional(),
+  /** Key and base URL for OpenAI-compatible embeddings; default to the OPENAI_ ones. */
+  EMBEDDING_API_KEY: z.string().optional(),
+  EMBEDDING_BASE_URL: z.url().optional(),
+  /** Defaults to voyage-4 on Voyage; required otherwise. */
+  EMBEDDING_MODEL: z.string().optional(),
+  /** Vector size the embedding model produces. Changing it rebuilds the knowledge base. */
+  EMBEDDING_DIMENSIONS: z.coerce.number().int().min(1).max(2000).default(DEFAULT_DIMENSIONS),
+  /** Voyage reranking model; needs VOYAGE_API_KEY. "off" turns reranking off. */
   RERANK_MODEL: z.string().default("rerank-3"),
   /** Once this daily spend (USD) is reached, the bot only answers mentions. Empty means no limit. */
   DAILY_BUDGET_USD: z.preprocess(
@@ -85,6 +103,53 @@ const schema = z.object({
   ),
   LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error"]).default("info"),
 });
+
+/** Checks what each provider needs and fills in the model defaults. */
+const schema = baseSchema
+  .superRefine((env, ctx) => {
+    const need = (ok: unknown, path: string, message: string) => {
+      if (!ok) ctx.addIssue({ code: "custom", path: [path], message });
+    };
+    if (env.LLM_PROVIDER === "anthropic") {
+      need(env.ANTHROPIC_API_KEY, "ANTHROPIC_API_KEY", "required when LLM_PROVIDER is anthropic");
+    } else {
+      need(
+        env.OPENAI_API_KEY || env.OPENAI_BASE_URL,
+        "OPENAI_API_KEY",
+        "set OPENAI_API_KEY, or OPENAI_BASE_URL for a server that needs no key",
+      );
+      need(env.AGENT_MODEL, "AGENT_MODEL", "required when LLM_PROVIDER is openai");
+      need(env.TRIAGE_MODEL, "TRIAGE_MODEL", "required when LLM_PROVIDER is openai");
+    }
+    if (env.EMBEDDING_PROVIDER === "voyage") {
+      need(env.VOYAGE_API_KEY, "VOYAGE_API_KEY", "required when EMBEDDING_PROVIDER is voyage");
+    } else {
+      need(env.EMBEDDING_MODEL, "EMBEDDING_MODEL", "required when EMBEDDING_PROVIDER is openai");
+      need(
+        env.EMBEDDING_API_KEY ||
+          env.OPENAI_API_KEY ||
+          env.EMBEDDING_BASE_URL ||
+          env.OPENAI_BASE_URL,
+        "EMBEDDING_API_KEY",
+        "set EMBEDDING_API_KEY or OPENAI_API_KEY, or a base URL for a server that needs no key",
+      );
+    }
+  })
+  .transform((env) => ({
+    ...env,
+    AGENT_MODEL: env.AGENT_MODEL ?? "claude-sonnet-5-5",
+    TRIAGE_MODEL: env.TRIAGE_MODEL ?? "claude-haiku-5-5",
+    EMBEDDING_MODEL: env.EMBEDDING_MODEL ?? DEFAULT_EMBEDDING_MODEL,
+    RERANK_MODEL: env.RERANK_MODEL === "off" ? "" : env.RERANK_MODEL,
+  }));
+
+const embeddingSpecSchema = baseSchema
+  .pick({ EMBEDDING_PROVIDER: true, EMBEDDING_MODEL: true, EMBEDDING_DIMENSIONS: true })
+  .transform((env) => ({
+    provider: env.EMBEDDING_PROVIDER,
+    model: env.EMBEDDING_MODEL ?? DEFAULT_EMBEDDING_MODEL,
+    dimensions: env.EMBEDDING_DIMENSIONS,
+  }));
 
 const dbSchema = z
   .object({
@@ -117,6 +182,14 @@ function parse<T>(s: z.ZodType<T>, what: string): T {
 /** Only the database connection; used by migrations, which don't need the API keys. */
 export function loadDatabaseUrl(): string {
   return parse(dbSchema, "database");
+}
+
+/**
+ * Which embeddings the index holds. Read on its own by the migrations, which rebuild the
+ * index when it changes and do not need the API keys.
+ */
+export function loadEmbeddingSpec() {
+  return parse(embeddingSpecSchema, "embeddings");
 }
 
 export type Config = z.infer<typeof schema> & { DATABASE_URL: string };

@@ -17,7 +17,10 @@ import {
   vector,
 } from "drizzle-orm/pg-core";
 
-/** Vector size of the embedding model (voyage-4 by default). */
+/**
+ * Vector size the migrations create the column with. EMBEDDING_DIMENSIONS can resize it
+ * on startup (see src/db/migrate.ts).
+ */
 export const EMBEDDING_DIMENSIONS = 1024;
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });

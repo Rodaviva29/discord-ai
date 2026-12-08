@@ -13,11 +13,7 @@ import { logger } from "../logger.ts";
 
 const config = loadConfig();
 const { db, pool } = createDb(config.DATABASE_URL);
-const embedder = createEmbedder(
-  config.VOYAGE_API_KEY,
-  config.EMBEDDING_MODEL,
-  config.RERANK_MODEL || undefined,
-);
+const embedder = createEmbedder(config);
 
 const boss = new PgBoss(config.DATABASE_URL);
 boss.on("error", (err) => logger.error({ err }, "Job queue error"));

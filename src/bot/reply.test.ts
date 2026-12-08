@@ -22,11 +22,11 @@ test("text without line breaks is cut at the limit", () => {
 
 test("estimated cost per model", () => {
   const usage = {
-    input_tokens: 1_000_000,
-    output_tokens: 100_000,
-    cache_read_input_tokens: 1_000_000,
-    cache_creation_input_tokens: 0,
+    inputTokens: 1_000_000,
+    outputTokens: 100_000,
+    cacheReadTokens: 1_000_000,
+    cacheWriteTokens: 0,
   };
-  expect(estimateCostUsd("claude-sonnet-5-5", usage)).toBeCloseTo(2 + 1 + 0.1);
-  expect(estimateCostUsd("modelo-desconhecido", usage)).toBeNull();
+  expect(estimateCostUsd({ ...usage, model: "claude-sonnet-5-5" })).toBeCloseTo(2 + 1 + 0.1);
+  expect(estimateCostUsd({ ...usage, model: "some-other-model" })).toBeNull();
 });

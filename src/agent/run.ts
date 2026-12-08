@@ -1,5 +1,5 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import type { StyleKey } from "../i18n.ts";
+import type { Llm, ToolResult } from "../llm/types.ts";
 import { logger } from "../logger.ts";
 import { buildSystem, type Profile } from "./prompt.ts";
 import { type AgentActions, runTool, type ToolContext, toolsFor } from "./tools.ts";
@@ -7,10 +7,9 @@ import { recordUsage } from "./usage.ts";
 
 /** Tool rounds per answer; once exhausted, the model answers with what it has. */
 const MAX_TOOL_ROUNDS = 5;
-const MAX_TOKENS = 8000;
 
 export type AgentDeps = Omit<ToolContext, "actions"> & {
-  anthropic: Anthropic;
+  llm: Llm;
   model: string;
   profile: Profile;
 };
@@ -42,62 +41,40 @@ function userTurn(input: AgentInput): string {
 }
 
 export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<AgentResult> {
-  const system = buildSystem(deps.profile, input.ownerNotes, input.style);
-  const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: userTurn(input) }];
-  const tools = toolsFor(input.actions);
   const toolContext: ToolContext = { db: deps.db, embedder: deps.embedder, actions: input.actions };
+  const conversation = deps.llm.converse({
+    model: deps.model,
+    system: buildSystem(deps.profile, input.ownerNotes, input.style),
+    user: userTurn(input),
+    tools: toolsFor(input.actions),
+  });
   let toolCalls = 0;
 
   for (let round = 0; ; round++) {
-    const allowTools = round < MAX_TOOL_ROUNDS;
-    const response = await deps.anthropic.beta.messages.create({
-      model: deps.model,
-      max_tokens: MAX_TOKENS,
-      system,
-      messages,
-      tools,
-      tool_choice: { type: allowTools ? "auto" : "none" },
-      // Chat conversation: low effort is enough and keeps answers fast.
-      output_config: { effort: "low" },
-      // If the model declines on a safety false positive, the API retries on another model.
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-    });
-    await recordUsage(deps.db, "agent", response.model, response.usage);
+    const turn = await conversation.next({ allowTools: round < MAX_TOOL_ROUNDS });
+    await recordUsage(deps.db, "agent", turn.usage);
 
-    if (response.stop_reason === "refusal") {
-      logger.warn({ details: response.stop_details }, "The model declined to answer");
+    if (turn.refused) {
+      logger.warn("The model declined to answer");
       return { text: "", toolCalls, refused: true };
     }
+    if (!turn.toolCalls.length) return { text: turn.text, toolCalls, refused: false };
 
-    const toolUses = response.content.filter((block) => block.type === "tool_use");
-    if (response.stop_reason !== "tool_use" || !toolUses.length) {
-      const text = response.content
-        .filter((block) => block.type === "text")
-        .map((block) => block.text)
-        .join("")
-        .trim();
-      return { text, toolCalls, refused: false };
-    }
-
-    messages.push({ role: "assistant", content: response.content });
     const results = await Promise.all(
-      toolUses.map(async (call): Promise<Anthropic.Beta.BetaToolResultBlockParam> => {
+      turn.toolCalls.map(async (call): Promise<ToolResult> => {
         toolCalls++;
         try {
-          const content = await runTool(toolContext, call.name, call.input);
-          return { type: "tool_result", tool_use_id: call.id, content };
+          return { id: call.id, content: await runTool(toolContext, call.name, call.input) };
         } catch (err) {
           logger.warn({ err, tool: call.name }, "Tool call failed");
           return {
-            type: "tool_result",
-            tool_use_id: call.id,
+            id: call.id,
             content: "The tool failed. Try another way or answer without it.",
-            is_error: true,
+            isError: true,
           };
         }
       }),
     );
-    messages.push({ role: "user", content: results });
+    conversation.addToolResults(results);
   }
 }

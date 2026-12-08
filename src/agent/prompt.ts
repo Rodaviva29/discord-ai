@@ -1,4 +1,3 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import type { StyleKey } from "../i18n.ts";
 
 /** What the bot is for. Comes from configuration so the same code serves any community. */
@@ -67,28 +66,25 @@ export function isStyle(value: unknown): value is StyleKey {
   return typeof value === "string" && value in STYLES;
 }
 
+/**
+ * System prompt as blocks, most stable first. Providers that cache the prompt do so up to
+ * the last block, so everything here should change rarely.
+ */
 export function buildSystem(
   profile: Profile,
   ownerNotes: string[],
   style: StyleKey = DEFAULT_STYLE,
-): Anthropic.Beta.BetaTextBlockParam[] {
-  const blocks: Anthropic.Beta.BetaTextBlockParam[] = [
-    { type: "text", text: basePrompt(profile) },
-    {
-      type: "text",
-      text: `# Current style\nThe team chose the style you talk in. Apply it to every message; where the style contradicts the general tone guidance above, the style wins.\n\n${STYLES[style]}`,
-    },
+): string[] {
+  const blocks = [
+    basePrompt(profile),
+    `# Current style\nThe team chose the style you talk in. Apply it to every message; where the style contradicts the general tone guidance above, the style wins.\n\n${STYLES[style]}`,
   ];
   if (ownerNotes.length) {
-    blocks.push({
-      type: "text",
-      text: `# Owner's notes\nThe owner of ${profile.name} left these notes for you. Follow them; where they conflict with the documentation, the notes win because they are more recent.\n\n${ownerNotes
+    blocks.push(
+      `# Owner's notes\nThe owner of ${profile.name} left these notes for you. Follow them; where they conflict with the documentation, the notes win because they are more recent.\n\n${ownerNotes
         .map((note) => `- ${note}`)
         .join("\n")}`,
-    });
+    );
   }
-  // The cache breakpoint sits on the last block: instructions and notes rarely change.
-  const last = blocks[blocks.length - 1];
-  if (last) last.cache_control = { type: "ephemeral" };
   return blocks;
 }

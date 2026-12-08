@@ -1,6 +1,8 @@
 <div align="center">
 
-# Discord AI Knowledge Bot
+<img src="docs/banner.webp" alt="Discord Companion" width="720">
+
+# Discord Companion
 
 **A Discord assistant that answers your community from your own docs, websites,<br>
 chat history and GitHub, and stays on topic while doing it.**
@@ -10,6 +12,7 @@ chat history and GitHub, and stays on topic while doing it.**
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![Postgres + pgvector](https://img.shields.io/badge/Postgres-pgvector-4169E1?logo=postgresql&logoColor=white)
 ![Docker Compose](https://img.shields.io/badge/deploy-Docker%20Compose-2496ED?logo=docker&logoColor=white)
+![Anthropic or OpenAI-compatible](https://img.shields.io/badge/models-Anthropic%20%7C%20OpenAI--compatible-8A2BE2)
 
 [Features](#features) ·
 [How it works](#how-it-works) ·
@@ -38,6 +41,7 @@ the name, the subject, the sources and the channels all come from configuration.
 | ⚡ **Acts** | Passes notes to the owner by DM, DMs the person who asked, reacts with emojis, and fixes or deletes its own answers when the question is edited or deleted. |
 | 📝 **Owner's notes** | Whatever the owner writes in a notes channel becomes a standing instruction, applied immediately. |
 | 🎭 **Three voices** | Serious, funny or silly, switched with a slash command. |
+| 🔌 **Your choice of models** | Anthropic by default, or any OpenAI-compatible API (OpenAI, OpenRouter, Ollama, vLLM, ...) for chat and for embeddings. |
 | 🛡️ **Safe by construction** | The model never chooses who receives a DM. Indexed content is treated as data, not instructions. Per-user limits, a daily budget and a full action log are built in. |
 
 ## How it works
@@ -86,13 +90,16 @@ Three services, one database:
 - **`postgres`** with `pgvector` stores everything: documents, vectors, the job queue, and
   the action and cost logs.
 
-Default models, all configurable: Claude Sonnet 5.5 for the agent, Claude Haiku 5.5 for the
-triage, Voyage for embeddings and reranking.
+Default models: Claude Sonnet 5.5 for the agent, Claude Haiku 5.5 for the triage, Voyage for
+embeddings and reranking. Each can be swapped for another provider, see
+[Model providers](#model-providers).
 
 ## Quick start
 
-You need Docker, a Discord bot token, an [Anthropic](https://console.anthropic.com) API key
-and a [Voyage AI](https://www.voyageai.com) API key.
+You need Docker and a Discord bot token. With the default providers you also need an
+[Anthropic](https://console.anthropic.com) API key and a
+[Voyage AI](https://www.voyageai.com) API key; to use others, see
+[Model providers](#model-providers).
 
 1. **Create the Discord bot.** In the
    [developer portal](https://discord.com/developers/applications), create an application,
@@ -160,15 +167,59 @@ On first start the worker builds the knowledge base by itself. A minute or two l
 Sites are crawled from their `sitemap.xml` and by following internal links. Pages that only
 render their content with client-side JavaScript are not indexed.
 
-### Models and spend
+### Model providers
+
+Chat models and embeddings are configured separately, so you can mix them (for example,
+chat through OpenRouter with embeddings from Voyage).
 
 | Variable | Default | What it is for |
 |---|---|---|
-| `AGENT_MODEL` | `claude-sonnet-5-5` | Writes the answers and decides which tools to use. |
-| `TRIAGE_MODEL` | `claude-haiku-5-5` | Decides whether to reply uninvited. |
-| `EMBEDDING_MODEL` | `voyage-4` | Turns content and questions into vectors. |
-| `RERANK_MODEL` | `rerank-3` | Reorders search results. Empty turns reranking off. |
-| `DAILY_BUDGET_USD` | none | Once the day's spend reaches it, the bot only answers when addressed. |
+| `LLM_PROVIDER` | `anthropic` | `anthropic`, or `openai` for any OpenAI-compatible API. |
+| `ANTHROPIC_API_KEY` | | Required with `anthropic`. |
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL` | | Used with `openai`. Leave the base URL empty for OpenAI itself; set it for OpenRouter, Ollama, vLLM and the like. Servers that need no key can omit it. |
+| `AGENT_MODEL` | `claude-sonnet-5-5` | Writes the answers and decides which tools to use. Required with `openai`. |
+| `TRIAGE_MODEL` | `claude-haiku-5-5` | Decides whether to reply uninvited. Required with `openai`. |
+| `EMBEDDING_PROVIDER` | `voyage` | `voyage`, or `openai` for any OpenAI-compatible embeddings endpoint. |
+| `VOYAGE_API_KEY` | | Required with `voyage`; also enables reranking with any embedding provider. |
+| `EMBEDDING_API_KEY`, `EMBEDDING_BASE_URL` | the `OPENAI_` ones | For OpenAI-compatible embeddings served somewhere other than the chat model. |
+| `EMBEDDING_MODEL` | `voyage-4` | Turns content and questions into vectors. Required with `openai`. |
+| `EMBEDDING_DIMENSIONS` | `1024` | Vector size the embedding model produces (up to 2000). |
+| `RERANK_MODEL` | `rerank-3` | Voyage model that reorders search results. `off` turns it off. |
+| `DAILY_BUDGET_USD` | none | Once the day's estimated spend reaches it, the bot only answers when addressed. |
+
+A minimal OpenAI-compatible setup:
+
+```sh
+LLM_PROVIDER=openai
+OPENAI_API_KEY=sk-...
+OPENAI_BASE_URL=https://openrouter.ai/api/v1   # omit for OpenAI itself
+AGENT_MODEL=your-strong-model
+TRIAGE_MODEL=your-fast-model
+
+EMBEDDING_PROVIDER=openai
+EMBEDDING_BASE_URL=https://api.openai.com/v1   # if different from the chat endpoint
+EMBEDDING_API_KEY=sk-...
+EMBEDDING_MODEL=text-embedding-3-small
+EMBEDDING_DIMENSIONS=1536
+```
+
+What to expect off the default path:
+
+- **The model needs solid tool calling.** The agent searches and acts through tools; small
+  local models often get this wrong.
+- **Prompts were tuned on Claude.** Finer behaviors (staying on topic, staying quiet after a
+  reaction, the triage) should be re-checked with `pnpm ask` and in a test channel.
+- **Costs are only estimated for the default Claude models.** For others, tokens are
+  recorded without a dollar figure and `DAILY_BUDGET_USD` does not count them.
+- **Reranking exists only through Voyage.** Without `VOYAGE_API_KEY`, search uses the hybrid
+  ranking alone.
+- **Anthropic-only extras** (prompt caching, automatic retry on a false-positive refusal)
+  do not apply to other providers.
+
+> [!NOTE]
+> Changing the embedding provider, model or dimensions rebuilds the knowledge base on the
+> next start: vectors from different models cannot be compared. The worker re-crawls the
+> sites and re-indexes the stored Discord history by itself.
 
 ## Commands
 
@@ -237,7 +288,7 @@ Or everything in Docker: `pnpm stack:up`, `pnpm stack:logs`, `pnpm stack:down`.
 - **Per user:** 8 answers in 10 minutes, 3 owner notes and 5 DMs per day.
 - **Uninvited replies:** at most one every 30 seconds per channel.
 - **Everything is logged.** Actions go to `action_log`; tokens and the estimated cost of
-  each Claude call go to `usage_log`. Voyage costs are not estimated.
+  each call to a known model go to `usage_log`. Embedding costs are not estimated.
 
 Today's spend:
 
@@ -275,14 +326,14 @@ treat it as private.
   `BOT_LOCALE` in `src/config.ts`.
 - **The bot's personality and rules:** `src/agent/prompt.ts`.
 - **When it replies uninvited:** `src/agent/triage.ts`.
-- **A different embedding model:** changing `EMBEDDING_MODEL` means regenerating every
-  embedding, and `EMBEDDING_DIMENSIONS` in `src/db/schema.ts` has to match the model.
+- **Another model provider:** implement the `Llm` interface in `src/llm/types.ts`.
 
 ## Project layout
 
 ```
 src/
   agent/     prompt, tools, the tool loop, triage, cost tracking
+  llm/       provider-neutral chat interface: Anthropic and OpenAI-compatible
   bot/       Discord events, slash commands, actions, limits, owner notes
   discord/   history import and conversation grouping
   ingest/    crawler, GitHub reader, chunking, embeddings, storage

@@ -7,7 +7,7 @@ import { logger } from "../logger.ts";
 
 const config = loadConfig();
 const { db, pool } = createDb(config.DATABASE_URL);
-const embedder = createEmbedder(config.VOYAGE_API_KEY, config.EMBEDDING_MODEL);
+const embedder = createEmbedder(config);
 
 try {
   if (!config.DISCORD_INDEX_CHANNELS.length) {

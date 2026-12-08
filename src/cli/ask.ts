@@ -1,8 +1,8 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { runAgent } from "../agent/run.ts";
 import { communityProfile, loadConfig } from "../config.ts";
 import { createDb } from "../db/client.ts";
 import { createEmbedder } from "../ingest/embed.ts";
+import { createLlm } from "../llm/index.ts";
 
 const message = process.argv.slice(2).join(" ").trim();
 if (!message) {
@@ -18,12 +18,8 @@ try {
   const result = await runAgent(
     {
       db,
-      embedder: createEmbedder(
-        config.VOYAGE_API_KEY,
-        config.EMBEDDING_MODEL,
-        config.RERANK_MODEL || undefined,
-      ),
-      anthropic: new Anthropic({ apiKey: config.ANTHROPIC_API_KEY }),
+      embedder: createEmbedder(config),
+      llm: createLlm(config),
       model: config.AGENT_MODEL,
       profile: communityProfile(config),
     },

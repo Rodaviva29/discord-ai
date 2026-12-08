@@ -1,4 +1,3 @@
-import Anthropic from "@anthropic-ai/sdk";
 import {
   Client,
   Events,
@@ -15,6 +14,7 @@ import { createDb } from "../db/client.ts";
 import { actionLog } from "../db/schema.ts";
 import { strings } from "../i18n.ts";
 import { createEmbedder } from "../ingest/embed.ts";
+import { createLlm } from "../llm/index.ts";
 import { logger } from "../logger.ts";
 import { actionsFor } from "./actions.ts";
 import { callsByName, replyText } from "./addressing.ts";
@@ -45,19 +45,15 @@ const config = loadConfig();
 const t = strings(config.BOT_LOCALE);
 const profile = communityProfile(config);
 const { db, pool } = createDb(config.DATABASE_URL);
-const anthropic = new Anthropic({ apiKey: config.ANTHROPIC_API_KEY });
+const llm = createLlm(config);
 const agent = {
   db,
-  embedder: createEmbedder(
-    config.VOYAGE_API_KEY,
-    config.EMBEDDING_MODEL,
-    config.RERANK_MODEL || undefined,
-  ),
-  anthropic,
+  embedder: createEmbedder(config),
+  llm,
   model: config.AGENT_MODEL,
   profile,
 };
-const triage = { db, anthropic, model: config.TRIAGE_MODEL, profile };
+const triage = { db, llm, model: config.TRIAGE_MODEL, profile };
 
 const client = new Client({
   intents: [

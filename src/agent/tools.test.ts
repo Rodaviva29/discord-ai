@@ -21,22 +21,21 @@ test("without actions the agent only has the search tools", () => {
   expect(toolsFor(undefined).map((t) => t.name)).toEqual(["search", "open_document"]);
 });
 
-test("profile, style and notes go into the prompt, with the cache breakpoint last", () => {
+test("profile, style and notes go into the prompt, most stable block first", () => {
   const system = buildSystem(profile, ["note A"], "serious");
   expect(system).toHaveLength(3);
-  expect(system[0]?.text).toContain("the Acme community");
-  expect(system[0]?.text).toContain("Acme is a note-taking app.");
-  expect(system[0]?.text).toContain("and productivity methods");
-  expect(system[0]?.text).toContain("English by default");
-  expect(system[1]?.text).toContain("Serious mode");
-  expect(system[2]?.text).toContain("note A");
-  expect(system.map((block) => Boolean(block.cache_control))).toEqual([false, false, true]);
+  expect(system[0]).toContain("the Acme community");
+  expect(system[0]).toContain("Acme is a note-taking app.");
+  expect(system[0]).toContain("and productivity methods");
+  expect(system[0]).toContain("English by default");
+  expect(system[1]).toContain("Serious mode");
+  expect(system[2]).toContain("note A");
 });
 
 test("the prompt reads naturally when the optional profile fields are empty", () => {
   const [base] = buildSystem({ ...profile, description: "", extraTopics: "" }, []);
-  expect(base?.text).toContain("on Discord. You help members");
-  expect(base?.text).toContain("this Discord community. Greetings");
+  expect(base).toContain("on Discord. You help members");
+  expect(base).toContain("this Discord community. Greetings");
 });
 
 test("style keys", () => {
