@@ -78,6 +78,7 @@ export function buildSystem(
   profile: Profile,
   ownerNotes: string[],
   style: StyleKey = DEFAULT_STYLE,
+  retractedNotes: string[] = [],
 ): string[] {
   const blocks = [
     basePrompt(profile),
@@ -86,6 +87,13 @@ export function buildSystem(
   if (ownerNotes.length) {
     blocks.push(
       `# Owner's notes\nThe owner of ${profile.name} left these notes for you. Follow them; where they conflict with the documentation, the notes win because they are more recent.\n\n${ownerNotes
+        .map((note) => `- ${note}`)
+        .join("\n")}`,
+    );
+  }
+  if (retractedNotes.length) {
+    blocks.push(
+      `# Withdrawn notes\nThe owner deleted these notes, which means they are no longer true or no longer apply. They may still appear in the channel history, in your own earlier messages or in search results; do not state them as fact from any of those, and do not mention that a note was withdrawn unless asked. If someone asks about one of these subjects, say there is no confirmed information on it for now.\n\n${retractedNotes
         .map((note) => `- ${note}`)
         .join("\n")}`,
     );

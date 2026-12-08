@@ -25,6 +25,8 @@ export type AgentInput = {
   /** The author is the configured owner; the model is told, so it knows whose orders these are. */
   isOwner?: boolean;
   ownerNotes: string[];
+  /** Notes the owner deleted recently: things the agent must no longer state. */
+  retractedNotes?: string[];
   style?: StyleKey;
   /** Actions available in this conversation; without them the agent only searches and answers. */
   actions?: AgentActions;
@@ -56,7 +58,7 @@ export async function runAgent(deps: AgentDeps, input: AgentInput): Promise<Agen
   const toolContext: ToolContext = { db: deps.db, embedder: deps.embedder, actions: input.actions };
   const conversation = deps.llm.converse({
     model: deps.model,
-    system: buildSystem(deps.profile, input.ownerNotes, input.style),
+    system: buildSystem(deps.profile, input.ownerNotes, input.style, input.retractedNotes),
     user: userTurn(input),
     tools: toolsFor(input.actions),
   });

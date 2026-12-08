@@ -56,6 +56,14 @@ test("the prompt reads naturally when the optional profile fields are empty", ()
   expect(base).toContain("this Discord community. Greetings");
 });
 
+test("withdrawn notes get their own block, after the notes", () => {
+  const system = buildSystem(profile, ["note A"], "funny", ["old note"]);
+  expect(system).toHaveLength(4);
+  expect(system[3]).toContain("Withdrawn notes");
+  expect(system[3]).toContain("- old note");
+  expect(buildSystem(profile, ["note A"], "funny", [])).toHaveLength(3);
+});
+
 test("style keys", () => {
   expect(isStyle("silly")).toBe(true);
   expect(isStyle("other")).toBe(false);

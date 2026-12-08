@@ -68,7 +68,7 @@ const client = new Client({
   allowedMentions: { parse: [], repliedUser: true },
 });
 
-const notes = new OwnerNotes(client, config.NOTES_CHANNEL_ID, config.OWNER_USER_ID);
+const notes = new OwnerNotes(client, db, config.NOTES_CHANNEL_ID, config.OWNER_USER_ID);
 const history = new HistoryRecorder(db, config.DISCORD_INDEX_CHANNELS);
 const replyChannels = new Set(config.DISCORD_REPLY_CHANNELS);
 const autoReplyChannels = new Set(config.DISCORD_AUTO_REPLY_CHANNELS);
@@ -219,6 +219,7 @@ async function answer(message: Message): Promise<void> {
       isOwner,
       repliedToId: message.reference?.messageId,
       ownerNotes: notes.current,
+      retractedNotes: notes.retracted,
       style: settings.style,
       actions,
     });
@@ -282,6 +283,7 @@ client.once(Events.ClientReady, async (ready) => {
     },
     "Bot connected",
   );
+  await notes.loadRetracted();
   await notes.reload();
   settings.style = await loadStyle(db);
   settings.enabled = await loadFlag(db, "enabled", true);
@@ -345,7 +347,8 @@ client.on(Events.MessageUpdate, async (_old, updated) => {
 
 client.on(Events.MessageDelete, async (message) => {
   if (notes.isNotesChannel(message)) {
-    await notes.reload();
+    // Deleting a note withdraws it.
+    await notes.reload({ afterDeletion: true });
     return;
   }
   await history.recordDeletion([message.id]);
@@ -357,6 +360,11 @@ client.on(Events.MessageDelete, async (message) => {
 });
 
 client.on(Events.MessageBulkDelete, async (messages) => {
+  const first = messages.first();
+  if (first && notes.isNotesChannel(first)) {
+    await notes.reload({ afterDeletion: true });
+    return;
+  }
   await history.recordDeletion([...messages.keys()]);
 });
 

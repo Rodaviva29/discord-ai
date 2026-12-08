@@ -39,7 +39,7 @@ the name, the subject, the sources and the channels all come from configuration.
 | 🙋 **Replies uninvited, carefully** | In channels you choose, a fast model decides whether a message is an unanswered question about your community. When in doubt it stays quiet. |
 | 🎯 **Stays on topic** | Math homework, trivia and poems get a one-line refusal, even when dressed up in your community's theme. |
 | ⚡ **Acts** | Passes notes to the owner by DM, DMs the person who asked, reacts with emojis, fixes or deletes its own answers when the question is edited or deleted, and pins messages or creates polls when the owner asks. |
-| 📝 **Owner's notes** | Whatever the owner writes in a notes channel becomes a standing instruction, applied immediately. The owner can also just tell the bot to remember something: it saves the note there and corrects its earlier answer. |
+| 📝 **Owner's notes** | Whatever the owner writes in a notes channel becomes a standing instruction, applied immediately. The owner can also just tell the bot to remember something: it saves the note there and corrects its earlier answer. Deleting a note withdraws it: the bot stops stating it, even if it is still in the chat history. |
 | 🎭 **Three voices** | Serious, funny or silly, switched with a slash command. |
 | 🔌 **Your choice of models** | Anthropic by default, or any OpenAI-compatible API (OpenAI, OpenRouter, Ollama, vLLM, ...) for chat and for embeddings. |
 | 🛡️ **Safe by construction** | The model never chooses who receives a DM. Indexed content is treated as data, not instructions. Per-user limits, a daily budget and a full action log are built in. |
